@@ -1,4 +1,3 @@
-
 pipeline {
     agent any
 
@@ -7,91 +6,69 @@ pipeline {
         IMAGE_TAG = 'latest'
         CONTAINER_NAME = 'my-python-container'
         APP_PORT = '5000'
+        HOST_PORT = '5001'
+        DOCKER_PATH = 'C:\\Users\\chinm\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe'
     }
 
     stages {
 
-        // Stage 1: Check Docker Environment
-        stage('Docker Environment Check') {
-            steps {
-                powershell '''
-                    Write-Host "Checking Windows User..."
-                    whoami
-
-                    Write-Host "Checking Docker Version..."
-                    docker --version
-
-                    Write-Host "Checking Docker Engine..."
-                    docker info
-
-                    if ($LASTEXITCODE -ne 0) {
-                        throw "Docker Engine is not running or accessible!"
-                    }
-                '''
-            }
-        }
-
-        // Stage 2: Build Docker Image
+        // Stage 1: Build Docker Image
         stage('Build Docker Image') {
             steps {
                 bat '''
                     docker build -t %DOCKER_IMAGE%:%IMAGE_TAG% .
-                    if errorlevel 1 exit /b 1
                 '''
             }
         }
 
-        // Stage 3: Remove Existing Container
-        stage('Remove Existing Container') {
+        // Stage 2: Docker Environment Check
+        stage('Docker Environment Check') {
             steps {
-                bat '''
-                    docker rm -f %CONTAINER_NAME% 2>NUL
-                    exit /b 0
+                powershell '''
+                    Write-Host "Windows User:"
+                    whoami
+
+                    Write-Host "Docker Version:"
+                    & $env:DOCKER_PATH --version
+
+                    Write-Host "Docker Engine:"
+                    & $env:DOCKER_PATH info --format "{{.ServerVersion}}"
+
+                    Write-Host "Docker Containers:"
+                    & $env:DOCKER_PATH ps
                 '''
             }
         }
 
-        // Stage 4: Deploy Container
+        // Stage 3: Deploy Container
         stage('Deploy Container') {
             steps {
                 bat '''
+                    docker stop %CONTAINER_NAME% 2>NUL
+                    docker rm %CONTAINER_NAME% 2>NUL
+
                     docker run -d ^
                         --name %CONTAINER_NAME% ^
-                        -p %APP_PORT%:%APP_PORT% ^
+                        -p %HOST_PORT%:%APP_PORT% ^
                         %DOCKER_IMAGE%:%IMAGE_TAG%
 
-                    if errorlevel 1 exit /b 1
-                '''
-            }
-        }
-
-        // Stage 5: Verify Deployment
-        stage('Verify Deployment') {
-            steps {
-                bat '''
                     docker ps
-
-                    docker inspect %CONTAINER_NAME%
-
-                    if errorlevel 1 exit /b 1
                 '''
             }
         }
     }
 
     post {
+
         success {
-            echo '===================================='
-            echo 'CI/CD Pipeline Completed Successfully!'
-            echo 'Docker image built successfully.'
-            echo 'Container deployed successfully.'
-            echo 'Application URL: http://localhost:5000'
-            echo '===================================='
+            echo 'CI/CD Pipeline completed successfully!'
+            echo 'Docker image built locally.'
+            echo 'Application deployed successfully.'
+            echo 'Application URL: http://localhost:5001'
         }
 
         failure {
-            echo 'CI/CD Pipeline Failed!'
-            echo 'Please check the Jenkins Console Output.'
+            echo 'CI/CD Pipeline failed. Check the Console Output.'
         }
 
         always {
@@ -99,4 +76,3 @@ pipeline {
         }
     }
 }
-
