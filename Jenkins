@@ -1,3 +1,4 @@
+```groovy
 pipeline {
     agent any
 
@@ -12,16 +13,7 @@ pipeline {
 
     stages {
 
-        // Stage 1: Build Docker Image
-        stage('Build Docker Image') {
-            steps {
-                bat '''
-                    docker build -t %DOCKER_IMAGE%:%IMAGE_TAG% .
-                '''
-            }
-        }
-
-        // Stage 2: Docker Environment Check
+        // Stage 1: Docker Environment Check
         stage('Docker Environment Check') {
             steps {
                 powershell '''
@@ -31,11 +23,29 @@ pipeline {
                     Write-Host "Docker Version:"
                     & $env:DOCKER_PATH --version
 
+                    if ($LASTEXITCODE -ne 0) {
+                        throw "Docker is not accessible"
+                    }
+
                     Write-Host "Docker Engine:"
                     & $env:DOCKER_PATH info --format "{{.ServerVersion}}"
 
+                    if ($LASTEXITCODE -ne 0) {
+                        throw "Docker Engine is not running or accessible"
+                    }
+
                     Write-Host "Docker Containers:"
                     & $env:DOCKER_PATH ps
+                '''
+            }
+        }
+
+        // Stage 2: Build Docker Image
+        stage('Build Docker Image') {
+            steps {
+                bat '''
+                    "%DOCKER_PATH%" build -t %DOCKER_IMAGE%:%IMAGE_TAG% .
+                    if errorlevel 1 exit /b 1
                 '''
             }
         }
@@ -44,22 +54,23 @@ pipeline {
         stage('Deploy Container') {
             steps {
                 bat '''
-                    docker stop %CONTAINER_NAME% 2>NUL
-                    docker rm %CONTAINER_NAME% 2>NUL
+                    "%DOCKER_PATH%" rm -f %CONTAINER_NAME% 2>NUL
 
-                    docker run -d ^
+                    "%DOCKER_PATH%" run -d ^
                         --name %CONTAINER_NAME% ^
                         -p %HOST_PORT%:%APP_PORT% ^
                         %DOCKER_IMAGE%:%IMAGE_TAG%
 
-                    docker ps
+                    if errorlevel 1 exit /b 1
+
+                    "%DOCKER_PATH%" ps
                 '''
             }
         }
+
     }
 
     post {
-
         success {
             echo 'CI/CD Pipeline completed successfully!'
             echo 'Docker image built locally.'
@@ -76,3 +87,4 @@ pipeline {
         }
     }
 }
+```
