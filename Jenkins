@@ -2,25 +2,17 @@ pipeline {
     agent any
 
     environment {
-      
         DOCKER_IMAGE = 'my-python-app3'
         IMAGE_TAG = 'latest'
         CONTAINER_NAME = 'my-python-container'
         APP_PORT = '5000'
+        HOST_PORT = '5001'
+        DOCKER_PATH = 'C:\\Users\\nithyabn\\AppData\\Local\\Programs\\DockerDesktop\\resources\\bin\\docker.exe'
     }
 
     stages {
 
-        // Stage 1: Build Docker Image
-        stage('Build Docker Image') {
-            steps {
-                bat '''
-                    docker build -t %DOCKER_IMAGE%:%IMAGE_TAG% .
-                '''
-            }
-        }
-
-        // Stage 2: Docker Environment Check
+        // Stage 1: Docker Environment Check
         stage('Docker Environment Check') {
             steps {
                 powershell '''
@@ -28,30 +20,53 @@ pipeline {
                     whoami
 
                     Write-Host "Docker Version:"
-                    docker --version
+                    & $env:DOCKER_PATH --version
+
+                    if ($LASTEXITCODE -ne 0) {
+                        throw "Docker is not accessible"
+                    }
 
                     Write-Host "Docker Engine:"
-                    docker info --format "{{.ServerVersion}}"
+                    & $env:DOCKER_PATH info --format "{{.ServerVersion}}"
+
+                    if ($LASTEXITCODE -ne 0) {
+                        throw "Docker Engine is not running or accessible"
+                    }
+
+                    Write-Host "Docker Containers:"
+                    & $env:DOCKER_PATH ps
                 '''
             }
         }
 
-        // Stage 3: Deploy Container Locally
+        // Stage 2: Build Docker Image
+        stage('Build Docker Image') {
+            steps {
+                bat '''
+                    "%DOCKER_PATH%" build -t %DOCKER_IMAGE%:%IMAGE_TAG% .
+                    if errorlevel 1 exit /b 1
+                '''
+            }
+        }
+
+        // Stage 3: Deploy Container
         stage('Deploy Container') {
             steps {
                 bat '''
-                    docker stop %CONTAINER_NAME% 2>NUL
-                    docker rm %CONTAINER_NAME% 2>NUL
+                    "%DOCKER_PATH%" rm -f %CONTAINER_NAME% 2>NUL
 
-                    docker run -d ^
+                    "%DOCKER_PATH%" run -d ^
                         --name %CONTAINER_NAME% ^
-                        -p %APP_PORT%:%APP_PORT% ^
+                        -p %HOST_PORT%:%APP_PORT% ^
                         %DOCKER_IMAGE%:%IMAGE_TAG%
 
-                    docker ps
+                    if errorlevel 1 exit /b 1
+
+                    "%DOCKER_PATH%" ps
                 '''
             }
         }
+
     }
 
     post {
@@ -59,7 +74,7 @@ pipeline {
             echo 'CI/CD Pipeline completed successfully!'
             echo 'Docker image built locally.'
             echo 'Application deployed successfully.'
-            echo 'Application URL: http://localhost:5000'
+            echo 'Application URL: http://localhost:5001'
         }
 
         failure {
